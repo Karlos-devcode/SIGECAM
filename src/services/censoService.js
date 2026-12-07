@@ -7,21 +7,17 @@ function restarUnDiaISO(fechaISO) {
 }
 
 export const censoService = {
-    // Listar todos los servicios activos ordenados por bloque y nombre
+    // Listar todos los servicios ordenados por ID
     async listarServicios() {
         const { data, error } = await supabase
             .from('servicios')
-            .select(`
-                id,
-                nombre,
-                bloque_id,
-                tipo_recurso,
-                dotacion_fija,
-                bloques_servicios ( id, nombre )
-            `)
+            .select('id, nombre, bloque_id, tipo_recurso, dotacion_fija')
             .order('id', { ascending: true });
 
-        if (error) throw error;
+        if (error) {
+            console.error('Error en listarServicios:', error);
+            throw error;
+        }
         return data || [];
     },
 
@@ -29,7 +25,6 @@ export const censoService = {
     async obtenerCensoPorFecha(servicioId, fecha) {
         const fechaAyer = restarUnDiaISO(fecha);
 
-        // Una sola consulta trae el registro de hoy y el de ayer (si existen)
         const { data: filas, error } = await supabase
             .from('censo_diario')
             .select('*')

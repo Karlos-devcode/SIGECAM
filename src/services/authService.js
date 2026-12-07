@@ -16,8 +16,9 @@ export const authService = {
         await supabase.auth.signOut();
         window.location.href = 'index.html';
     },
-async recuperarPassword(email) {
-        const redirectUrl = `${window.location.origin}/reset-password.html`;
+
+    async recuperarPassword(email) {
+        const redirectUrl = `${window.location.origin}/SIGECAM/reset-password.html`;
         const { error } = await supabase.auth.resetPasswordForEmail(email, {
             redirectTo: redirectUrl
         });
@@ -30,6 +31,7 @@ async recuperarPassword(email) {
         });
         if (error) throw error;
     },
+
     // Obtener sesión activa y perfil hospitalario (rol y servicio asignado)
     async obtenerPerfilActual() {
         const { data: { session } } = await supabase.auth.getSession();

@@ -12,21 +12,24 @@ export const reporteService = {
 
         if (error) throw error;
 
-        const mapaCensos = new Map(censos.map(c => [c.servicio_id, c]));
+        const listaCensos = censos || [];
+        const mapaCensos = new Map(listaCensos.map(c => [c.servicio_id, c]));
 
         return servicios.map(s => {
+            const dotacion = Number(s.dotacion_fija || 0);
             const reg = mapaCensos.get(s.id);
+
             if (!reg) {
                 return {
                     servicio_id: s.id,
                     servicio: s.nombre,
-                    bloque: s.bloques_servicios?.nombre || 'OTROS',
-                    tipo_recurso: s.tipo_recurso,
-                    dotacion_fija: s.dotacion_fija,
-                    operativas: s.dotacion_fija,
+                    bloque: s.bloques_servicios?.nombre || `BLOQUE ${s.bloque_id || 'OTROS'}`,
+                    tipo_recurso: s.tipo_recurso || 'CAMAS',
+                    dotacion_fija: dotacion,
+                    operativas: dotacion,
                     ocupadas: 0,
                     aislados: 0,
-                    libres: s.dotacion_fija,
+                    libres: dotacion,
                     bloqueadas: 0,
                     motivo_bloqueo: '',
                     sobre_demanda: 0,
@@ -40,16 +43,16 @@ export const reporteService = {
             return {
                 servicio_id: s.id,
                 servicio: s.nombre,
-                bloque: s.bloques_servicios?.nombre || 'OTROS',
-                tipo_recurso: s.tipo_recurso,
-                dotacion_fija: s.dotacion_fija,
-                operativas: reg.camas_operativas,
+                bloque: s.bloques_servicios?.nombre || `BLOQUE ${s.bloque_id || 'OTROS'}`,
+                tipo_recurso: s.tipo_recurso || 'CAMAS',
+                dotacion_fija: dotacion,
+                operativas: Number(reg.camas_operativas ?? dotacion),
                 ocupadas: calc.saldo_siguiente,
-                aislados: reg.pacientes_aislados,
+                aislados: Number(reg.pacientes_aislados || 0),
                 libres: calc.camas_libres,
-                bloqueadas: reg.camas_bloqueadas,
+                bloqueadas: Number(reg.camas_bloqueadas || 0),
                 motivo_bloqueo: reg.motivo_bloqueo || '',
-                sobre_demanda: reg.sobre_demanda,
+                sobre_demanda: Number(reg.sobre_demanda || 0),
                 porcentaje: calc.porcentaje_ocupacion,
                 responsable: reg.responsable_registro || 'Sin registrar',
                 reportado: true
@@ -74,12 +77,13 @@ export const reporteService = {
 
         if (error) throw error;
 
-        const filas = data.map(r => ({
+        const registros = data || [];
+        const filas = registros.map(r => ({
             ...r,
             calculado: censoService.calcularFilaDiaria(r)
         }));
 
-        const indicadores = censoService.calcularIndicadoresMensuales(data);
+        const indicadores = censoService.calcularIndicadoresMensuales(registros);
         return { filas, indicadores };
     },
 
@@ -104,9 +108,8 @@ export const reporteService = {
 
         if (error) throw error;
 
-        // Agrupar por fecha
         const porFecha = {};
-        data.forEach(r => {
+        (data || []).forEach(r => {
             if (!porFecha[r.fecha]) porFecha[r.fecha] = { ocupadas: 0, operativas: 0 };
             const calc = censoService.calcularFilaDiaria(r);
             porFecha[r.fecha].ocupadas += calc.saldo_siguiente;
@@ -141,30 +144,31 @@ export const reporteService = {
 
         if (error) throw error;
 
-        // Clasificar cada servicio según los subgrupos de tus cuadros
-        const clasificarServicio = (s) => {
-            const nom = s.nombre.toUpperCase();
-            const bloque = (s.bloques_servicios?.nombre || '').toUpperCase();
+        const listaCensos = censos || [];
 
-            if (bloque.includes('HOSPITALIZACION')) {
-                if (nom.includes('PEDIATRIA') || nom.includes('ONCOPEDIATRIA') || s.tipo_recurso.includes('PEDIATRICAS') || s.tipo_recurso === 'CUNAS') {
-                    return 'HOSPI_PEDIA';
-                }
-                return 'HOSPI_ADULTO';
+        const clasificarServicio = (s) => {
+            const nom = (s.nombre || '').toUpperCase();
+            const tipo = (s.tipo_recurso || '').toUpperCase();
+
+            if (nom.includes('INTERMEDIOS NEONATAL') || nom.includes('UCIN NEONATAL')) return 'UCIN_NEONA';
+            if (nom.includes('INTERMEDIOS ADULTOS') || nom.includes('QUEMADOS')) return 'UCIN_ADULTO';
+            if (nom.includes('UCI NEONATAL')) return 'UCI_NEONA';
+            if (nom.includes('UCI PEDIATRICO')) return 'UCI_PEDIA';
+            if (nom.includes('UCI ADULTOS')) return 'UCI_ADULTO';
+
+            if (
+                nom.includes('PEDIATRIA') ||
+                nom.includes('ONCOPEDIATRIA') ||
+                tipo.includes('PEDIATRICAS') ||
+                tipo === 'CUNAS'
+            ) {
+                return 'HOSPI_PEDIA';
             }
-            if (bloque.includes('UCI')) {
-                if (nom.includes('INTERMEDIOS NEONATAL') || nom.includes('UCIN NEONATAL')) return 'UCIN_NEONA';
-                if (nom.includes('INTERMEDIOS ADULTOS') || nom.includes('QUEMADOS')) return 'UCIN_ADULTO';
-                if (nom.includes('UCI NEONATAL')) return 'UCI_NEONA';
-                if (nom.includes('UCI PEDIATRICO')) return 'UCI_PEDIA';
-                if (nom.includes('UCI ADULTOS')) return 'UCI_ADULTO';
-            }
-            return null;
+            return 'HOSPI_ADULTO';
         };
 
         const mapaServicios = new Map(servicios.map(s => [s.id, clasificarServicio(s)]));
 
-        // Construir arreglo de todos los días del mes (01 al 31)
         const diasMes = [];
         for (let d = 1; d <= ultimoDia; d++) {
             const fechaStr = `${anioMes}-${String(d).padStart(2, '0')}`;
@@ -181,7 +185,7 @@ export const reporteService = {
                 UCIN_NEONA:   { oper: 0, libre: 0, ocupa: 0 }
             };
 
-            const censosDia = censos.filter(c => c.fecha === fechaStr);
+            const censosDia = listaCensos.filter(c => c.fecha === fechaStr);
             censosDia.forEach(reg => {
                 const cat = mapaServicios.get(reg.servicio_id);
                 if (!cat) return;
